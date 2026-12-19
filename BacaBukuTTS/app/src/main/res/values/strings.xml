@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BacaBuku TTS</string>
+    <string name="select_pdf">Pilih PDF</string>
+    <string name="play">Putar</string>
+    <string name="pause">Jeda</string>
+    <string name="stop">Stop</string>
+    <string name="speed">Kecepatan</string>
+    <string name="page">Halaman</string>
+    <string name="of">dari</string>
+    <string name="extracting">Mengekstrak teks…</string>
+    <string name="ready">Siap dibaca</string>
+    <string name="reading">Sedang membaca…</string>
+    <string name="no_text">Tidak ada teks yang bisa dibaca</string>
+    <string name="skip_headers">Lewati header &amp; footer</string>
+    <string name="notification_title">BacaBuku TTS</string>
+    <string name="notification_text">Sedang membaca buku</string>
+    <string name="channel_name">Pembacaan Buku</string>
+    <string name="channel_desc">Notifikasi saat membaca dokumen di background</string>
+    <string name="open_settings_tts">Buka pengaturan TTS</string>
+    <string name="choose_voice">Pilih suara di pengaturan sistem</string>
+</resources>
