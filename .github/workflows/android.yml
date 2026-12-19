@@ -1,41 +1,61 @@
-name: Android CI
+name: BacaBukuTTS Release ARMv7
 
 on:
   push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           java-version: '17'
-          distribution: 'temurin'
-          cache: gradle
+          distribution: temurin
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew || true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      - name: Build with Gradle
+      - name: Build Release
+        run: gradle assembleRelease --stacktrace
+
+      - name: Generate Signing Key
         run: |
-          if [ -f "./gradlew" ]; then
-            ./gradlew assembleDebug --stacktrace
-          else
-            echo "gradlew not present yet – skipping full build (add wrapper for CI)"
-          fi
+          keytool -genkeypair \
+            -keystore release.jks \
+            -alias bacabuku \
+            -keyalg RSA -keysize 2048 \
+            -validity 10000 \
+            -storepass android \
+            -keypass android \
+            -dname "CN=BacaBukuTTS"
+
+      - name: Sign APK
+        run: |
+          SDK="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+
+          "$SDK/zipalign" -p -f 4 \
+            app/build/outputs/apk/release/*-unsigned.apk \
+            aligned.apk
+
+          "$SDK/apksigner" sign \
+            --ks release.jks \
+            --ks-key-alias bacabuku \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out BacaBukuTTS-ARMv7.apk \
+            aligned.apk
+
+          "$SDK/apksigner" verify BacaBukuTTS-ARMv7.apk
 
       - name: Upload APK
-        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: ignore
+          name: BacaBukuTTS-ARMv7
+          path: BacaBukuTTS-ARMv7.apk
+          if-no-files-found: error
