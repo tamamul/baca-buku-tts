@@ -1,4 +1,4 @@
-name: Android CI
+name: Android Release ARMv7
 
 on:
   push:
@@ -17,19 +17,19 @@ jobs:
         uses: actions/setup-java@v4
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: temurin
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
-        run: gradle assembleDebug --stacktrace
+      - name: Build Release
+        run: gradle assembleRelease --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BacaBukuTTS-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: BacaBukuTTS-Release-ARMv7
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
