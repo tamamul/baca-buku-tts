@@ -67,25 +67,30 @@ class TtsManager(context: Context) {
     fun isReady(): Boolean = ready.get() && tts != null
 
     fun speak(text: String, onDone: (() -> Unit)? = null, onError: ((String) -> Unit)? = null) {
-        if (!isReady() || text.isBlank()) {
+        val speechText = normalizeForSpeech(text)
+        if (!isReady() || speechText.isBlank()) {
             onDone?.invoke()
             return
         }
         this.onUtteranceDone = onDone
         this.onError = onError
         val id = UUID.randomUUID().toString()
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
+        tts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, id)
     }
 
     fun speakQueue(text: String, onDone: (() -> Unit)? = null) {
-        if (!isReady() || text.isBlank()) {
+        val speechText = normalizeForSpeech(text)
+        if (!isReady() || speechText.isBlank()) {
             onDone?.invoke()
             return
         }
         this.onUtteranceDone = onDone
         val id = UUID.randomUUID().toString()
-        tts?.speak(text, TextToSpeech.QUEUE_ADD, null, id)
+        tts?.speak(speechText, TextToSpeech.QUEUE_ADD, null, id)
     }
+
+    private fun normalizeForSpeech(text: String): String =
+        text.replace(LINE_BREAKS, " ").trim()
 
     fun stop() {
         tts?.stop()
@@ -100,5 +105,6 @@ class TtsManager(context: Context) {
 
     companion object {
         private const val TAG = "TtsManager"
+        private val LINE_BREAKS = Regex("\\s*\\R\\s*")
     }
 }
