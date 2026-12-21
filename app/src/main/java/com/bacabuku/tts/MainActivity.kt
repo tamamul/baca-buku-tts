@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bacabuku.tts.data.ReaderViewModel
 import com.bacabuku.tts.ui.theme.BacaBukuTTSTheme
@@ -67,6 +68,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun loadFromUri(uri: Uri, mime: String?) {
+        // External apps may grant temporary access without persistable URI permission.
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: SecurityException) {
+        } catch (_: IllegalArgumentException) {}
         val name = queryDisplayName(uri)
         viewModel.loadDocument(uri, name, mime)
     }
@@ -85,6 +94,9 @@ fun ReaderScreen(viewModel: ReaderViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scroll = rememberScrollState()
+    LaunchedEffect(state.currentPageIndex) {
+        scroll.scrollTo(0)
+    }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -107,7 +119,7 @@ fun ReaderScreen(viewModel: ReaderViewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold) },
                 actions = {
                     IconButton(onClick = {
                         try {
@@ -116,7 +128,7 @@ fun ReaderScreen(viewModel: ReaderViewModel) {
                             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         }
                     }) {
-                        Icon(Icons.Outlined.VolumeUp, contentDescription = "TTS Settings")
+                        Icon(Icons.Outlined.VolumeUp, contentDescription = "Pengaturan suara")
                     }
                 }
             )
@@ -126,29 +138,30 @@ fun ReaderScreen(viewModel: ReaderViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // File selector — PDF + TXT
-            Button(
-                onClick = {
-                    picker.launch(arrayOf(
-                        "application/pdf",
-                        "text/plain",
-                        "text/*"
-                    ))
-                },
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Default.FolderOpen, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Pilih PDF / TXT")
-            }
-
-            if (state.fileName != null) {
+                OutlinedButton(
+                    onClick = {
+                        picker.launch(arrayOf("application/pdf", "text/plain", "text/*"))
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Buka file")
+                }
                 Text(
-                    text = state.fileName ?: "",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = state.fileName ?: "Pilih PDF atau TXT",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (state.fileName == null) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -156,104 +169,96 @@ fun ReaderScreen(viewModel: ReaderViewModel) {
 
             if (state.isLoading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text(state.statusMessage, style = MaterialTheme.typography.bodyMedium)
-                if (state.ocrProgress.isNotBlank()) {
-                    Text(
-                        "OCR sedang berjalan… ${state.ocrProgress}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
+                Text(
+                    text = if (state.ocrProgress.isNotBlank()) {
+                        "Memproses OCR ${state.ocrProgress}"
+                    } else state.statusMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
             } else if (state.error != null) {
                 Text(
                     text = state.error ?: "",
                     color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodySmall
                 )
-            } else if (state.pages.isNotEmpty()) {
-                Text(
-                    text = state.statusMessage.ifBlank { "Siap dibaca" },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                if (state.usedOcr) {
-                    AssistChip(
-                        onClick = {},
-                        label = { Text("Diproses dengan OCR") },
-                        leadingIcon = {
-                            Icon(Icons.Default.DocumentScanner, null, Modifier.size(18.dp))
-                        }
-                    )
-                }
             }
-
-            // Skip headers (only useful for text-layer PDF)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Switch(
-                    checked = state.skipHeaders,
-                    onCheckedChange = { viewModel.setSkipHeaders(it) }
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.skip_headers))
-            }
-
-            Text("${stringResource(R.string.speed)}: ${"%.1f".format(state.speechRate)}x")
-            Slider(
-                value = state.speechRate,
-                onValueChange = { viewModel.setSpeechRate(it) },
-                valueRange = 0.5f..2.0f,
-                steps = 5,
-                modifier = Modifier.fillMaxWidth()
-            )
 
             if (state.pages.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = state.skipHeaders,
+                        onCheckedChange = viewModel::setSkipHeaders,
+                        modifier = Modifier.size(40.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.skip_headers),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${"%.1f".format(state.speechRate)}x",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Slider(
+                        value = state.speechRate,
+                        onValueChange = viewModel::setSpeechRate,
+                        valueRange = 0.5f..2.0f,
+                        steps = 5,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { viewModel.prevPage() }) {
-                        Icon(Icons.Default.SkipPrevious, contentDescription = "Prev")
+                        Icon(Icons.Default.SkipPrevious, contentDescription = "Bagian sebelumnya")
                     }
                     FilledIconButton(
                         onClick = { viewModel.togglePlayPause() },
-                        modifier = Modifier.size(64.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (state.isPlaying) "Pause" else "Play",
-                            modifier = Modifier.size(36.dp)
+                            contentDescription = if (state.isPlaying) "Jeda" else "Baca",
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                     IconButton(onClick = { viewModel.nextPage() }) {
-                        Icon(Icons.Default.SkipNext, contentDescription = "Next")
+                        Icon(Icons.Default.SkipNext, contentDescription = "Bagian berikutnya")
                     }
                     IconButton(onClick = { viewModel.stop() }) {
-                        Icon(Icons.Default.Stop, contentDescription = "Stop")
+                        Icon(Icons.Default.Stop, contentDescription = "Berhenti")
                     }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "${state.currentPageIndex + 1} / ${state.pages.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-
-                Text(
-                    text = "${stringResource(R.string.page)} ${state.currentPageIndex + 1} ${stringResource(R.string.of)} ${state.pages.size}",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center
-                )
 
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
+                        .weight(1f),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 ) {
                     Text(
                         text = state.pages.getOrNull(state.currentPageIndex) ?: "",
                         modifier = Modifier
-                            .padding(12.dp)
-                            .verticalScroll(scroll),
-                        style = MaterialTheme.typography.bodyLarge
+                            .fillMaxSize()
+                            .verticalScroll(scroll)
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 28.sp)
                     )
                 }
             } else if (!state.isLoading && state.error == null) {
@@ -267,19 +272,20 @@ fun ReaderScreen(viewModel: ReaderViewModel) {
                         Icon(
                             Icons.Default.MenuBook,
                             contentDescription = null,
-                            modifier = Modifier.size(72.dp),
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                            modifier = Modifier.size(56.dp),
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            "Pilih PDF (teks / scanned) atau file TXT\n" +
-                                    "OCR otomatis untuk PDF gambar\n" +
-                                    "TTS bawaan Android • Offline",
+                            "Buka PDF atau TXT untuk mulai membaca",
                             textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.bodyLarge
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
         }
     }

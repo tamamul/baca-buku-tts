@@ -24,12 +24,11 @@ class TtsReaderService : Service() {
     private val binder = LocalBinder()
     private var ttsManager: TtsManager? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
     private var pages: List<String> = emptyList()
     private var currentIndex = 0
     private var isPlaying = false
     private var speechRate = 1.0f
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     var onProgress: ((Int, Int) -> Unit)? = null   // current page index, total
     var onStateChanged: ((Boolean) -> Unit)? = null // isPlaying
@@ -127,11 +126,7 @@ class TtsReaderService : Service() {
             if (isPlaying) {
                 currentIndex++
                 if (currentIndex < pages.size) {
-                    // small delay between pages feels more natural
-                    scope.launch {
-                        delay(400)
-                        speakCurrent()
-                    }
+                    scope.launch { speakCurrent() }
                 } else {
                     finishReading()
                 }
