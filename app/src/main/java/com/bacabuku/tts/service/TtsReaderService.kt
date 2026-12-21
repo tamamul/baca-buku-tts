@@ -33,6 +33,7 @@ class TtsReaderService : Service() {
     var onProgress: ((Int, Int) -> Unit)? = null   // current page index, total
     var onStateChanged: ((Boolean) -> Unit)? = null // isPlaying
     var onFinished: (() -> Unit)? = null
+    var onError: ((String) -> Unit)? = null
 
     inner class LocalBinder : Binder() {
         fun getService(): TtsReaderService = this@TtsReaderService
@@ -132,11 +133,18 @@ class TtsReaderService : Service() {
                 }
             }
         }, onError = {
-            // continue to next on error
-            currentIndex++
-            if (currentIndex < pages.size && isPlaying) speakCurrent()
-            else finishReading()
+            failReading(it)
         })
+    }
+
+    private fun failReading(message: String) {
+        if (!isPlaying) return
+        isPlaying = false
+        onStateChanged?.invoke(false)
+        onError?.invoke(message)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        releaseWakeLock()
+        stopSelf()
     }
 
     private fun finishReading() {

@@ -64,6 +64,11 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             service?.onFinished = {
                 _uiState.update { it.copy(isPlaying = false, statusMessage = "Selesai membaca") }
             }
+            service?.onError = { message ->
+                _uiState.update {
+                    it.copy(isPlaying = false, error = message, statusMessage = "")
+                }
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -194,6 +199,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         if (state.isPlaying) {
             service?.pause()
         } else {
+            _uiState.update { it.copy(error = null) }
             service?.setContent(state.pages, state.currentPageIndex, state.speechRate)
             val intent = Intent(getApplication(), TtsReaderService::class.java)
             getApplication<Application>().startForegroundService(intent)

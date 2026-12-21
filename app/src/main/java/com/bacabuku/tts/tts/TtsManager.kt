@@ -14,8 +14,18 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class TtsManager(context: Context) {
 
+    private data class SpeechRequest(
+        val text: String,
+        val queueMode: Int,
+        val onDone: (() -> Unit)?,
+        val onError: ((String) -> Unit)?
+    )
+
     private var tts: TextToSpeech? = null
     private val ready = AtomicBoolean(false)
+    private val initializationLock = Any()
+    private var initializationError: String? = null
+    private var pendingSpeech: SpeechRequest? = null
     private var onUtteranceDone: (() -> Unit)? = null
     private var onError: ((String) -> Unit)? = null
 
@@ -41,25 +51,37 @@ class TtsManager(context: Context) {
                 }
                 tts?.setSpeechRate(speechRate)
                 tts?.setPitch(pitch)
-                ready.set(true)
+                val pending = synchronized(initializationLock) {
+                    ready.set(true)
+                    pendingSpeech.also { pendingSpeech = null }
+                }
                 Log.d(TAG, "TTS ready")
+                pending?.let(::speakNow)
             } else {
-                Log.e(TAG, "TTS init failed: $status")
-                onError?.invoke("TTS gagal diinisialisasi")
+                val message = "TTS gagal diinisialisasi (kode $status)"
+                val pending = synchronized(initializationLock) {
+                    initializationError = message
+                    pendingSpeech.also { pendingSpeech = null }
+                }
+                Log.e(TAG, message)
+                pending?.onError?.invoke(message)
             }
         }
 
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                onUtteranceDone?.invoke()
+                val callback = onUtteranceDone
+                onUtteranceDone = null
+                onError = null
+                callback?.invoke()
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                onError?.invoke("Error saat berbicara")
+                reportUtteranceError("Error saat berbicara")
             }
             override fun onError(utteranceId: String?, errorCode: Int) {
-                onError?.invoke("Error TTS code $errorCode")
+                reportUtteranceError("Error TTS code $errorCode")
             }
         })
     }
@@ -67,36 +89,78 @@ class TtsManager(context: Context) {
     fun isReady(): Boolean = ready.get() && tts != null
 
     fun speak(text: String, onDone: (() -> Unit)? = null, onError: ((String) -> Unit)? = null) {
-        val speechText = normalizeForSpeech(text)
-        if (!isReady() || speechText.isBlank()) {
-            onDone?.invoke()
-            return
-        }
-        this.onUtteranceDone = onDone
-        this.onError = onError
-        val id = UUID.randomUUID().toString()
-        tts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, id)
+        submitSpeech(text, TextToSpeech.QUEUE_FLUSH, onDone, onError)
     }
 
     fun speakQueue(text: String, onDone: (() -> Unit)? = null) {
+        submitSpeech(text, TextToSpeech.QUEUE_ADD, onDone, null)
+    }
+
+    private fun submitSpeech(
+        text: String,
+        queueMode: Int,
+        onDone: (() -> Unit)?,
+        onError: ((String) -> Unit)?
+    ) {
         val speechText = normalizeForSpeech(text)
         if (!isReady() || speechText.isBlank()) {
-            onDone?.invoke()
+            if (speechText.isBlank()) {
+                onDone?.invoke()
+                return
+            }
+            val request = SpeechRequest(speechText, queueMode, onDone, onError)
+            var startImmediately = false
+            var failure: String? = null
+            synchronized(initializationLock) {
+                when {
+                    ready.get() -> startImmediately = true
+                    initializationError != null -> failure = initializationError
+                    else -> pendingSpeech = request
+                }
+            }
+            if (startImmediately) speakNow(request)
+            else failure?.let { onError?.invoke(it) }
             return
         }
-        this.onUtteranceDone = onDone
+        speakNow(SpeechRequest(speechText, queueMode, onDone, onError))
+    }
+
+    private fun speakNow(request: SpeechRequest) {
+        onUtteranceDone = request.onDone
+        onError = request.onError
         val id = UUID.randomUUID().toString()
-        tts?.speak(speechText, TextToSpeech.QUEUE_ADD, null, id)
+        val result = tts?.speak(request.text, request.queueMode, null, id)
+            ?: TextToSpeech.ERROR
+        if (result == TextToSpeech.ERROR) {
+            reportUtteranceError("TTS gagal memulai pembacaan")
+        }
+    }
+
+    private fun reportUtteranceError(message: String) {
+        val callback = onError
+        onUtteranceDone = null
+        onError = null
+        callback?.invoke(message)
     }
 
     private fun normalizeForSpeech(text: String): String =
         text.replace(LINE_BREAKS, " ").trim()
 
     fun stop() {
+        synchronized(initializationLock) {
+            pendingSpeech = null
+        }
+        onUtteranceDone = null
+        onError = null
         tts?.stop()
     }
 
     fun shutdown() {
+        synchronized(initializationLock) {
+            pendingSpeech = null
+        }
+        onUtteranceDone = null
+        onError = null
         tts?.stop()
         tts?.shutdown()
         tts = null
