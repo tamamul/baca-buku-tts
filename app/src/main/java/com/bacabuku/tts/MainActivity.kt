@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bacabuku.tts.data.ReadingHistoryEntry
 import com.bacabuku.tts.data.ReaderViewModel
 import com.bacabuku.tts.ui.theme.BacaBukuTTSTheme
 
@@ -119,16 +122,34 @@ fun ReaderScreen(viewModel: ReaderViewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Text(
+                        if (state.isHistoryVisible) "Riwayat baca" else stringResource(R.string.app_name),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
                 actions = {
-                    IconButton(onClick = {
-                        try {
-                            context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
-                        } catch (_: Exception) {
-                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    IconButton(
+                        onClick = {
+                            if (state.isHistoryVisible) viewModel.hideHistory()
+                            else viewModel.showHistory()
                         }
-                    }) {
-                        Icon(Icons.Outlined.VolumeUp, contentDescription = "Pengaturan suara")
+                    ) {
+                        Icon(
+                            if (state.isHistoryVisible) Icons.Default.ArrowBack else Icons.Default.History,
+                            contentDescription = if (state.isHistoryVisible) "Kembali" else "Riwayat baca"
+                        )
+                    }
+                    if (!state.isHistoryVisible) {
+                        IconButton(onClick = {
+                            try {
+                                context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+                            } catch (_: Exception) {
+                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            }
+                        }) {
+                            Icon(Icons.Outlined.VolumeUp, contentDescription = "Pengaturan suara")
+                        }
                     }
                 }
             )
@@ -141,6 +162,12 @@ fun ReaderScreen(viewModel: ReaderViewModel) {
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (state.isHistoryVisible) {
+                ReadingHistoryList(
+                    entries = state.history,
+                    onSelect = viewModel::openHistoryEntry
+                )
+            } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -286,6 +313,81 @@ fun ReaderScreen(viewModel: ReaderViewModel) {
                 }
             } else {
                 Spacer(Modifier.weight(1f))
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadingHistoryList(
+    entries: List<ReadingHistoryEntry>,
+    onSelect: (ReadingHistoryEntry) -> Unit
+) {
+    if (entries.isEmpty()) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    Icons.Default.History,
+                    contentDescription = null,
+                    modifier = Modifier.size(52.dp),
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Belum ada riwayat bacaan",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(entries, key = { it.uri }) { entry ->
+                Card(
+                    onClick = { onSelect(entry) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.MenuBook,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = entry.fileName,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = "Lanjut bagian ${entry.currentPageIndex + 1} dari ${entry.pageCount}" +
+                                        if (entry.usedOcr) " • Hasil OCR tersimpan" else " • Teks tersimpan",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            contentDescription = "Lanjutkan membaca",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }

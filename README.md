@@ -14,6 +14,7 @@ Bisa berjalan di **background**, dan yang paling penting: **otomatis melewati he
 | 🔇 Skip Header/Footer | Deteksi otomatis teks yang berulang di atas/bawah halaman |
 | 🔊 TTS Bawaan | Android TextToSpeech (suara sistem, bisa diganti di Settings) |
 | 📱 Background | Foreground Service + notifikasi kontrol play/pause/stop |
+| 📚 Riwayat baca | Hasil ekstraksi/OCR dan posisi terakhir disimpan lokal untuk melanjutkan bacaan |
 | ⚡ Ringan | Offline, tanpa internet, minSdk 26 |
 | 🎛️ Kecepatan | Slider 0.5x – 2.0x |
 | 📚 Share/Open | Bisa dibuka dari file manager atau aplikasi lain |
@@ -107,7 +108,7 @@ Aplikasi memakai engine TTS yang terpasang di perangkat.
 ## Roadmap (opsional)
 
 - [ ] Support EPUB & TXT
-- [ ] Bookmark & progress per buku
+- [x] Riwayat buku, hasil OCR tersimpan, dan progress per buku
 - [ ] Sleep timer
 - [ ] Highlight kalimat yang sedang dibaca
 - [ ] Export ke audio file (opsional, butuh engine yang support)
